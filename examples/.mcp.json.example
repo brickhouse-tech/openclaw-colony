@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "agentrq-colony": {
+      "type": "http",
+      "url": "http://127.0.0.1:2026/mcp/YOUR_WORKSPACE_ID",
+      "headers": { "Authorization": "Bearer YOUR_WORKSPACE_MCP_TOKEN" }
+    }
+  }
+}

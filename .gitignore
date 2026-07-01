@@ -1,0 +1,20 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+.mcp.json
+.root-token.txt
+*token*.txt
+*.pem
+*.key
+
+# Local AgentRQ storage / runtime
+_storage/
+*.sqlite
+*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

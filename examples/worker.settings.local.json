@@ -1,0 +1,13 @@
+{
+  "permissions": { "allow": [
+    "mcp__agentrq-openclaw-eval__getTask",
+    "mcp__agentrq-openclaw-eval__createTask",
+    "mcp__agentrq-openclaw-eval__updateTaskStatus",
+    "mcp__agentrq-openclaw-eval__reply",
+    "mcp__agentrq-openclaw-eval__getWorkspace",
+    "mcp__agentrq-openclaw-eval__publishEvent",
+    "mcp__agentrq-openclaw-eval__downloadAttachment"
+  ] },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": ["agentrq-openclaw-eval"]
+}
