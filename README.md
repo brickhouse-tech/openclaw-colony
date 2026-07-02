@@ -99,11 +99,26 @@ and fill in your workspace ID + token (never commit the real one — see `.gitig
 - [`examples/worker.settings.local.json`](examples/worker.settings.local.json) — the minimal
   tool allow-list a worker needs (`getTask`, `updateTaskStatus`, `reply`, …).
 
+## Reaper (the live durability core)
+
+[`reaper/reaper.py`](reaper/reaper.py) is the production sweep: it scans `colony-*`
+workspaces for `ongoing` tasks whose lease is stale, requeues them (`ongoing → notstarted`),
+and caps retries per task (after `COLONY_MAX_ATTEMPTS` a task is `failed` so a poison task
+can't burn the pool). Runs one-shot (cron) or as a `--daemon`. Deterministic, stdlib only.
+
+```bash
+python3 reaper/reaper.py --once     # one sweep (cron mode)
+python3 reaper/reaper.py --daemon --interval 30
+```
+
+Wire it into OpenClaw as a cron in ~10 minutes — see [`reaper/WIRING.md`](reaper/WIRING.md).
+
 ## Status
 
-Prototype / proof-of-concept. The durability claim is proven; the dispatcher, worker pool,
-and reaper are the production glue you build on top (the reaper is ~a day of work as an
-ordinary cron). The pattern is intentionally un-married to any single queue vendor.
+Prototype, with the durability core **live**: the reaper runs as an OpenClaw cron against a
+self-hosted AgentRQ and recovers real orphaned tasks. Still to build: the **dispatcher**
+(fan-out → tasks) and **worker loop** (spawned agents pull tasks). The pattern is
+intentionally un-married to any single queue vendor.
 
 ## License
 
