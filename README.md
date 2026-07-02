@@ -113,12 +113,51 @@ python3 reaper/reaper.py --daemon --interval 30
 
 Wire it into OpenClaw as a cron in ~10 minutes — see [`reaper/WIRING.md`](reaper/WIRING.md).
 
+## Dispatcher + workers
+
+[`colony.py`](colony.py) is the dispatcher + worker CLI. The design principle: **the CLI owns
+the task lifecycle (claim/heartbeat/complete/fail) as deterministic REST calls, so a worker
+never has to *remember* to update state.** If a worker dies mid-task the task stays `ongoing`
+and the reaper requeues it. The actual *work* is done by whatever calls `claim` then
+`complete` — a shell loop, or a spawned LLM agent.
+
+```bash
+# 1. Dispatch a job: creates a colony-<job>-<ts> workspace + one task per unit of work
+python3 colony.py dispatch --job myjob --tasks-file units.json   # or --demo 4
+
+# 2. Workers pull from the shared queue (any worker, any task):
+python3 colony.py claim    --workspace <WS> --worker w1   # -> {"task_id","title","body"}; exit 3 = empty
+#    ... do the work described in body ...
+python3 colony.py complete --workspace <WS> --task <TASK_ID>
+python3 colony.py status   --workspace <WS>               # -> {"completed": N, ...}
+```
+
+**Spawned LLM agents as workers:** point an agent at the `claim`/`complete` commands — it
+does the work in `body`, the CLI handles durability. In the reference deployment the workers
+are OpenClaw subagents (`sessions_spawn`); the same loop works for `claude -p`, a container,
+or any process. Claiming is optimistic (no REST compare-and-set), so **make task work
+idempotent** — a requeued task may run twice.
+
+## Proof: 0-loss with a dying worker
+
+[`demo/run-demo.sh`](demo/run-demo.sh) runs the full pipeline end-to-end: dispatch N tasks,
+worker-A claims one then **dies**, the reaper requeues the orphan, workers B/C drain the
+queue, and it asserts **all completed, 0 lost**.
+
+```
+== worker-A claims one task then DIES ==
+worker-A *** DIES holding task-1 (leaves it ongoing) ***
+reaper: requeued ws=colony-demo-… task=task-1 age=10s
+worker-C completed task-1
+✅ PASS: 4/4 completed, 0 lost
+```
+
 ## Status
 
-Prototype, with the durability core **live**: the reaper runs as an OpenClaw cron against a
-self-hosted AgentRQ and recovers real orphaned tasks. Still to build: the **dispatcher**
-(fan-out → tasks) and **worker loop** (spawned agents pull tasks). The pattern is
-intentionally un-married to any single queue vendor.
+Working prototype, end to end: **dispatcher + workers + a live reaper** run real work through
+a self-hosted AgentRQ, and a worker death is recovered with zero loss (verified with both
+deterministic sim workers and real spawned LLM agents). The pattern is intentionally
+un-married to any single queue vendor.
 
 ## License
 
