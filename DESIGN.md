@@ -56,6 +56,25 @@ which bumps `updatedAt`.
 - The shim lives in its own repo (e.g. `brickhouse-tech/openclaw-colony`). `~/code/openclaw`
   stays low-divergence — nothing here touches its source.
 
+## Postcondition-gated completion (turn-completed ≠ work-happened)
+The reaper recovers **dead workers**. It does *not* catch a worker that runs to a clean
+exit while changing nothing — the "green light welded over a broken sensor" failure, where
+a scheduler reports `ok` because the *turn completed*, not because the *work happened*.
+
+The fix: a task may carry a **postcondition** in its body —
+
+```
+COLONY_VERIFY: <shell command>
+```
+
+`colony.py complete` runs that command and only transitions the task to `completed` if it
+exits 0. On failure it leaves the task **`ongoing`**, so the reaper requeues it (bounded by
+`attempts`). The check lives in the **task** (source of truth), not the worker, so a buggy
+or lying worker cannot skip it. Examples: `test -f <artifact>`, `brew outdated | grep -qx ''`,
+`curl -fsS localhost:PORT/health`. Override at the CLI with `--verify CMD`; escape hatch
+`--no-verify`. Verified live by `test/postcondition.sh`; pure-function unit tests in
+`test/test_verify.py`.
+
 ## Failure modes to design for
 - **Double-execution** on requeue → make task work **idempotent**, or checkpoint progress in the
   task thread (`reply`) and resume from the last checkpoint. Reaper requeue must be safe to re-run.

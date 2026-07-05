@@ -40,6 +40,13 @@ Nothing is lost. There is no native lease field required — a claimed task is `
 and staleness of `updatedAt` *is* the lease. Workers heartbeat by periodically touching
 the task (a `reply` or no-op status write), which bumps `updatedAt`.
 
+**Completion is gated on a postcondition, not an exit code.** The reaper catches dead
+workers; it can't catch a worker that finishes cleanly while changing nothing. So a task
+may carry `COLONY_VERIFY: <shell command>` in its body — `complete` runs it and only marks
+the task `completed` if it exits 0, otherwise leaves it `ongoing` for the reaper. The check
+lives in the task, so a worker can't skip it. This closes the *turn-completed ≠
+work-happened* gap. See DESIGN.md; proof in `test/postcondition.sh`.
+
 ## Components
 
 | Component | Role |

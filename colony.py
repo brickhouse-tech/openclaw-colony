@@ -20,11 +20,40 @@ Subcommands:
 Config (env): AGENTRQ_BASE_URL, AGENTRQ_ROOT_TOKEN / AGENTRQ_ROOT_TOKEN_FILE,
               COLONY_WS_PREFIX (default colony-). stdlib only.
 """
-import argparse, json, os, re, sys, time, http.cookiejar, urllib.request, urllib.error
+import argparse, json, os, re, subprocess, sys, time, http.cookiejar, urllib.request, urllib.error
 from datetime import datetime, timezone
 
 BASE = os.environ.get("AGENTRQ_BASE_URL", "http://localhost:2026/api/v1")
 WS_PREFIX = os.environ.get("COLONY_WS_PREFIX", "colony-")
+
+# Postcondition marker. A task body MAY carry a trailing line:
+#     COLONY_VERIFY: <shell command>
+# `complete` runs it and only marks the task `completed` if it exits 0 — otherwise the
+# task stays `ongoing` for the reaper to requeue. This is what stops a worker from
+# reporting success for work that did not actually change the world (turn-completed !=
+# work-happened). The check lives in the TASK (source of truth), not the worker, so a
+# buggy/lying worker cannot skip it.
+VERIFY_MARKER = "COLONY_VERIFY:"
+VERIFY_TIMEOUT = int(os.environ.get("COLONY_VERIFY_TIMEOUT", "120"))
+
+
+def parse_verify(body):
+    """Return the postcondition command embedded in a task body, or None."""
+    for line in (body or "").splitlines():
+        s = line.strip()
+        if s.startswith(VERIFY_MARKER):
+            cmd = s[len(VERIFY_MARKER):].strip()
+            return cmd or None
+    return None
+
+
+def run_verify(cmd):
+    """Run a postcondition command. Return (ok, combined_output). Non-zero/timeout = not ok."""
+    try:
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=VERIFY_TIMEOUT)
+        return p.returncode == 0, (p.stdout + p.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return False, f"verify timed out after {VERIFY_TIMEOUT}s"
 
 
 def root_token():
@@ -75,13 +104,18 @@ class Client:
             sys.exit(f"colony: create workspace failed ({st}): {r}")
         return (r.get("workspace") or r)["id"]
 
-    def create_task(self, wsid, title, body):
+    def create_task(self, wsid, title, body, verify=None):
+        if verify:  # embed the postcondition in the task body (source of truth)
+            body = f"{body}\n\n{VERIFY_MARKER} {verify}"
         st, r = self._call("POST", f"/workspaces/{wsid}/tasks", {"task": {
             "title": title, "createdBy": "dispatcher", "body": body,
             "status": "notstarted", "assignee": "worker"}})
         if st >= 300:
             sys.exit(f"colony: seed task failed ({st}): {r}")
         return (r.get("task") or r)["id"]
+
+    def get_task(self, wsid, tid):
+        return {t["id"]: t for t in self.tasks(wsid)}.get(tid)
 
     def tasks(self, wsid):
         st, r = self._call("GET", f"/workspaces/{wsid}/tasks")
@@ -108,7 +142,7 @@ def cmd_dispatch(cli, a):
         units = [{"title": f"task-{i+1}", "body": f"Demo unit {i+1}: reply with a 3-line haiku about "
                   f"{['the ocean','a mountain','the desert','a forest','the city','a river'][i % 6]}."}
                  for i in range(a.demo)]
-    ids = [cli.create_task(wsid, u["title"], u.get("body", "")) for u in units]
+    ids = [cli.create_task(wsid, u["title"], u.get("body", ""), u.get("verify")) for u in units]
     log(f"dispatched {len(ids)} tasks to {name} ({wsid})")
     print(json.dumps({"workspace": wsid, "name": name, "task_ids": ids}))
 
@@ -142,6 +176,24 @@ def cmd_heartbeat(cli, a):
 
 
 def cmd_complete(cli, a):
+    # Postcondition gate: a task only reaches `completed` if its verify check passes.
+    # Precedence: --no-verify skips; --verify CMD overrides; else the task's own COLONY_VERIFY.
+    verify = None
+    if not a.no_verify:
+        verify = a.verify
+        if verify is None:
+            t = cli.get_task(a.workspace, a.task)
+            verify = parse_verify(t.get("body", "") if t else "")
+    if verify:
+        ok, out = run_verify(verify)
+        if not ok:
+            # Work claims done but the world didn't change — refuse to complete.
+            # Leave it `ongoing` so the reaper requeues the lease (bounded by MAX_ATTEMPTS).
+            cli.set_status(a.workspace, a.task, "ongoing")
+            log(f"complete: POSTCONDITION FAILED for {a.task} — left ongoing for reaper. "
+                f"verify: {verify!r} -> {out[:200]!r}")
+            sys.exit(2)
+        log(f"complete: postcondition verified for {a.task} ({verify!r})")
     sys.exit(0 if cli.set_status(a.workspace, a.task, "completed") else 1)
 
 
@@ -179,6 +231,12 @@ def cmd_work_sim(cli, a):
             time.sleep(min(a.heartbeat, a.work_seconds - worked))
             worked += a.heartbeat
             cli.set_status(a.workspace, t["id"], "ongoing")  # heartbeat
+        # Honor the task's postcondition before claiming completion.
+        verify = parse_verify(t.get("body", ""))
+        if verify and not run_verify(verify)[0]:
+            cli.set_status(a.workspace, t["id"], "ongoing")  # not done — reaper will requeue
+            log(f"{a.worker} POSTCONDITION FAILED on {t.get('title')} — left ongoing ({verify!r})")
+            continue
         cli.set_status(a.workspace, t["id"], "completed")
         log(f"{a.worker} completed {t.get('title')}")
     log(f"{a.worker} idle, exiting (completed work this run)")
@@ -196,6 +254,10 @@ def main():
         c = sub.add_parser(name); c.add_argument("--workspace", required=True); c.add_argument("--worker", default="worker")
     for name in ("heartbeat", "complete", "fail"):
         c = sub.add_parser(name); c.add_argument("--workspace", required=True); c.add_argument("--task", required=True)
+        if name == "complete":
+            c.add_argument("--verify", default=None,
+                           help="postcondition command; overrides the task's own COLONY_VERIFY")
+            c.add_argument("--no-verify", action="store_true", help="skip postcondition (not recommended)")
     s = sub.add_parser("status"); s.add_argument("--workspace", required=True)
 
     w = sub.add_parser("work-sim"); w.add_argument("--workspace", required=True); w.add_argument("--worker", default="worker")
