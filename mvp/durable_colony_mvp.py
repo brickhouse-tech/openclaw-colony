@@ -82,7 +82,7 @@ log(f"workspace {wsname} = {wsid}")
 def seed(title):
     st, t = call("POST", f"/workspaces/{wsid}/tasks", {"task": {
         "title": title, "createdBy": "root", "body": "unit of work",
-        "status": "notstarted", "assignee": "worker"}})
+        "status": "notstarted", "assignee": "agent"}})
     assert st < 300, f"seed failed {st}: {t}"
     return (t.get("task") or t)["id"]
 

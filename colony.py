@@ -109,7 +109,7 @@ class Client:
             body = f"{body}\n\n{VERIFY_MARKER} {verify}"
         st, r = self._call("POST", f"/workspaces/{wsid}/tasks", {"task": {
             "title": title, "createdBy": "dispatcher", "body": body,
-            "status": "notstarted", "assignee": "worker"}})
+            "status": "notstarted", "assignee": "agent"}})
         if st >= 300:
             sys.exit(f"colony: seed task failed ({st}): {r}")
         return (r.get("task") or r)["id"]

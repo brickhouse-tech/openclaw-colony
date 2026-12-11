@@ -6,13 +6,18 @@ deterministic sweep script — no OpenClaw core changes, no root.
 
 ## How it's wired (reference deployment)
 
-- **Job:** `Colony Reaper` (isolated `agentTurn` cron)
-- **Schedule:** every 10 minutes (`3,13,23,33,43,53 * * * *`, `America/New_York`)
-- **Action:** the agent runs one command — `bash reaper/run-reaper.sh` — and replies
-  `noop` unless a task was `requeued`/`FAILED`.
-- **Tools:** `Bash` only. **Model:** a cheap tier (the sweep is deterministic; the agent
-  is just an exec shell). **Delivery:** `none`; a Signal `failureAlert` fires after 2
-  consecutive cron errors.
+- **Job:** `Colony Reaper`, an OpenClaw **command** cron. It runs the script directly on the
+  Gateway host, with no model turn and no token cost.
+- **Schedule:** every 10 minutes (`3,13,23,33,43,53 * * * *`, `America/New_York`).
+- **Output:** silent on a clean sweep; prints one line per `requeued` / `FAILED` task.
+
+```bash
+openclaw cron add --name "Colony Reaper" \
+  --cron "3,13,23,33,43,53 * * * *" --tz America/New_York \
+  --command-argv '["bash","/path/to/openclaw-colony/reaper/run-reaper.sh"]'
+```
+
+Check it with `openclaw cron show <id>`: `status: ok` with no output means nothing was stale.
 
 Detection latency = cron interval + `COLONY_LEASE_TTL_SEC`. With the defaults (10 min
 cron, 900 s lease) a dead worker's task is requeued within ~25 min worst case. Tighten
