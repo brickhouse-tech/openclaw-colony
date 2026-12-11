@@ -1,6 +1,6 @@
 {
   "name": "@brickhouse-tech/openclaw-colony",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Durable worker-colony pattern for agent fan-out. Not an npm package: package.json only drives commitlint and releases.",
   "homepage": "https://github.com/brickhouse-tech/openclaw-colony#readme",
