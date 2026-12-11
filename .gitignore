@@ -18,3 +18,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# Node (commitlint / release tooling)
+node_modules/

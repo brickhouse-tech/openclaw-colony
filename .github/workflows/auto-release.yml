@@ -1,0 +1,10 @@
+name: auto-release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    uses: brickhouse-tech/.github/.github/workflows/auto-release.yml@main
