@@ -1,0 +1,23 @@
+name: release
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore:
+      - '.devcontainer/**'
+    tags-ignore: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  tag-release:
+    needs: [tests]
+    uses: brickhouse-tech/.github/.github/workflows/release.yml@main
+    with:
+      release-latest: true
+    secrets: inherit

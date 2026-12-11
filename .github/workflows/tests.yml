@@ -1,9 +1,8 @@
 name: ci
 
 on:
+  workflow_call:
   pull_request:
-  push:
-    branches: [main]
   schedule:
     # Weekly run against agentrq:latest catches upstream API breaks between Dependabot bumps.
     - cron: "17 9 * * 1"
@@ -48,9 +47,18 @@ jobs:
         run: docker logs colony-test-agentrq
 
   gate:
-    if: always()
+    name: gate
     needs: [unit, e2e]
     runs-on: ubuntu-latest
+    if: always()
     steps:
-      - run: |
-          [ "${{ needs.unit.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ]
+      - name: Check all required jobs passed
+        run: |
+          results=($(echo '${{ toJSON(needs.*.result) }}' | jq -r '.[]'))
+          for r in "${results[@]}"; do
+            if [[ "$r" != "success" ]]; then
+              echo "A required job did not succeed: $r"
+              exit 1
+            fi
+          done
+          echo "All required jobs passed"

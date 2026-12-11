@@ -1,0 +1,21 @@
+{
+  "name": "@brickhouse-tech/openclaw-colony",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Durable worker-colony pattern for agent fan-out. Not an npm package: package.json only drives commitlint and releases.",
+  "homepage": "https://github.com/brickhouse-tech/openclaw-colony#readme",
+  "bugs": {
+    "url": "https://github.com/brickhouse-tech/openclaw-colony/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/brickhouse-tech/openclaw-colony.git"
+  },
+  "author": "Nicholas McCready",
+  "license": "MIT",
+  "devDependencies": {
+    "@commitlint/cli": "^21",
+    "@commitlint/config-conventional": "^21",
+    "commitlint": "21"
+  }
+}
