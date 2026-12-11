@@ -18,8 +18,8 @@ jobs:
       matrix:
         python: ["3.10", "3.12", "3.14"]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: python3 -m py_compile colony.py reaper/reaper.py mvp/durable_colony_mvp.py
@@ -32,8 +32,8 @@ jobs:
       matrix:
         agentrq: [pinned, latest]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Start AgentRQ (${{ matrix.agentrq }})
