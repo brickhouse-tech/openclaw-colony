@@ -97,6 +97,20 @@ Expected tail:
 PASS: 5/5 completed, 0 lost
 ```
 
+### Tests
+
+```bash
+python3 test/test_verify.py                       # offline unit tests
+eval "$(test/agentrq-up.sh)"                      # throwaway AgentRQ in Docker (needs docker + openssl)
+bash test/e2e-durability.sh                       # dead worker -> reaper requeue -> completed
+bash test/postcondition.sh                        # no completion without a verified outcome
+docker rm -f colony-test-agentrq
+```
+
+CI runs these on every PR against the AgentRQ version pinned in `test/agentrq.Dockerfile`
+(Dependabot bumps it) and against `agentrq/agentrq:latest`, plus a weekly scheduled run.
+Requires AgentRQ ≥ 0.21 semantics: task `assignee` must be `human` or `agent`.
+
 ## Wiring real agents (MCP)
 
 Workers are ordinary agents pointed at a workspace via an MCP config. Copy the examples

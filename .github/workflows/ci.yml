@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly run against agentrq:latest catches upstream API breaks between Dependabot bumps.
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python3 -m py_compile colony.py reaper/reaper.py mvp/durable_colony_mvp.py
+      - run: python3 test/test_verify.py
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        agentrq: [pinned, latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Start AgentRQ (${{ matrix.agentrq }})
+        run: |
+          img=""; [ "${{ matrix.agentrq }}" = latest ] && img=agentrq/agentrq:latest
+          test/agentrq-up.sh $img | sed 's/^export //' >> "$GITHUB_ENV"
+      - run: bash test/e2e-durability.sh
+      - run: bash test/postcondition.sh
+      - name: AgentRQ logs
+        if: failure()
+        run: docker logs colony-test-agentrq
+
+  gate:
+    if: always()
+    needs: [unit, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [ "${{ needs.unit.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ]
